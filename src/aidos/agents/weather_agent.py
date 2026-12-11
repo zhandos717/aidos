@@ -7,6 +7,13 @@ import requests
 
 from aidos.core.config import DEFAULT_CITY
 
+
+def _default_city() -> str:
+    """Баптаудағы қала; бос болса — IP бойынша, ол да болмаса — DEFAULT_CITY."""
+    from aidos.core.geo import detect_city
+    from aidos.core.settings import settings
+    return settings.current.default_city.strip() or detect_city() or DEFAULT_CITY
+
 logger = logging.getLogger("aidos.agent.weather")
 
 _WTTR_URL = "https://wttr.in/{city}?format=j1"
@@ -48,12 +55,42 @@ def _extract_city(query: str) -> str:
             city = _KK_SUFFIX.sub("", match.group(1)).strip()
             logger.debug("Query-дан қала табылды: '%s'", city)
             return city
-    logger.debug("Қала табылмады, әдепкі: '%s'", DEFAULT_CITY)
-    return DEFAULT_CITY
+    logger.debug("Қала табылмады, әдепкі: '%s'", _default_city())
+    return _default_city()
 
 
 def _translate(desc: str) -> str:
     return _DESC_KK.get(desc, desc)
+
+
+_widget_cache: tuple[float, dict] | None = None
+
+
+def current_weather() -> dict | None:
+    """UI виджеті үшін: әдепкі қаланың қазіргі ауа райы (10 мин кэш)."""
+    import time
+
+    global _widget_cache
+    if _widget_cache and time.monotonic() - _widget_cache[0] < 600:
+        return _widget_cache[1]
+    city = _default_city()
+    try:
+        resp = requests.get(_WTTR_URL.format(city=city), timeout=10, headers={"User-Agent": "curl/7.88.0"})
+        resp.raise_for_status()
+        cur = resp.json()["current_condition"][0]
+        data = {
+            "city": city,
+            "temp": int(cur["temp_C"]),
+            "feels": int(cur["FeelsLikeC"]),
+            "desc": _translate(cur.get("weatherDesc", [{}])[0].get("value", "").strip()),
+            "wind": int(cur.get("windspeedKmph", 0)),
+            "humidity": int(cur.get("humidity", 0)),
+        }
+    except Exception as exc:
+        logger.warning("Ауа райы виджеті: %s", exc)
+        return _widget_cache[1] if _widget_cache else None
+    _widget_cache = (time.monotonic(), data)
+    return data
 
 
 class WeatherAgent:

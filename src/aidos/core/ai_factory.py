@@ -83,6 +83,10 @@ def create_ai_client(provider_id: str, model: str = "") -> AIProvider:
         from aidos.core.agentrouter_client import AgentRouterClient
         return AgentRouterClient(model=model)
 
+    if provider_id == "anthropic":
+        from aidos.core.anthropic_client import AnthropicClient
+        return AnthropicClient(model=model, api_key=os.getenv("ANTHROPIC_API_KEY", ""))
+
     from aidos.core.openai_compat_client import OpenAICompatClient
     return OpenAICompatClient(
         name=provider.title,

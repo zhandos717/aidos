@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import threading
 from dataclasses import asdict, dataclass, fields
 
@@ -16,15 +17,30 @@ SETTINGS_FILE = DATA_DIR / "settings.json"
 class Settings:
     llm_provider: str = AI_PROVIDER
     llm_model: str = ""
-    stt_provider: str = "wav2vec2"
+    stt_provider: str = os.getenv("STT_PROVIDER") or "gigaam"
     stt_language: str = "kk"
-    tts_provider: str = "piper"
+    tts_provider: str = os.getenv("TTS_PROVIDER") or "piper"
     tts_voice: str = "kk-KZ-AigulNeural"
     tts_voice_ru: str = "ru-RU-DmitryNeural"
     tts_effect: str = "robot"
     ui_theme: str = "shanyrak"
+    ui_lang: str = "kk"  # интерфейс тілі: kk | ru
     fast_mode: bool = True
     max_tokens: int = 300
+    # OmniVoice (клондалған дауыс)
+    omni_ref_audio: str = os.getenv("OMNIVOICE_REF_AUDIO", "~/.aidos/voice/ref.wav")
+    omni_ref_text: str = os.getenv("OMNIVOICE_REF_TEXT", "")
+    omni_steps: int = int(os.getenv("OMNIVOICE_STEPS", "16"))
+    # Telegram
+    telegram_enabled: bool = False
+    telegram_allowed: str = os.getenv("TELEGRAM_ALLOWED_USERS", "")
+    # Hermes Agent
+    hermes_enabled: bool = False
+    hermes_url: str = os.getenv("HERMES_URL", "http://127.0.0.1:8642")
+    # Жүйе
+    close_to_tray: bool = True
+    autostart: bool = False
+    default_city: str = ""  # бос = IP бойынша авто; сәтсіз болса config.DEFAULT_CITY
 
 
 class SettingsStore:

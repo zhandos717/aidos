@@ -18,6 +18,7 @@ _RECORD_SECONDS = 5
 _SILENCE_THRESHOLD = 0.01
 
 STT_PROVIDERS: dict[str, str] = {
+    "gigaam": "GigaAM Multilingual (офлайн, ru+kk)",
     "wav2vec2": "wav2vec2 қазақша (офлайн)",
     "whisper": "Whisper turbo (офлайн, ru+kk аралас)",
     "openai": "OpenAI gpt-4o-transcribe (бұлт)",
@@ -58,6 +59,31 @@ class Wav2Vec2Transcriber:
         with torch.no_grad():
             logits = self._model(inputs.input_values, attention_mask=inputs.attention_mask).logits
         return self._processor.batch_decode(torch.argmax(logits, dim=-1))[0]
+
+
+class GigaAMTranscriber:
+    """GigaAM Multilingual (Сбер) — бір модель орысша да, қазақша да таниды, тіл таңдау керек емес."""
+
+    def __init__(self) -> None:
+        import gigaam
+        import torch
+
+        name = os.getenv("GIGAAM_MODEL", "multilingual_ctc")  # немесе multilingual_large_ctc
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        logger.info("GigaAM моделі жүктелуде: %s (%s)", name, device)
+        self._model = gigaam.load_model(name, device=device)
+
+    def transcribe(self, audio: np.ndarray, language: str) -> str:
+        import torch
+
+        # ffmpeg-сіз: дайын 16 кГц float массивін модельге тікелей береміз
+        m = self._model
+        wav = torch.from_numpy(audio.astype(np.float32)).to(m._device).to(m._dtype).unsqueeze(0)
+        length = torch.full([1], wav.shape[-1], device=m._device)
+        with torch.inference_mode():
+            encoded, encoded_len = m.forward(wav, length)
+            text, _ = m._decode(encoded, encoded_len, length, False)[0]
+        return text
 
 
 class WhisperTranscriber:
@@ -103,6 +129,7 @@ class OpenAITranscriber:
 
 
 _TRANSCRIBERS = {
+    "gigaam": GigaAMTranscriber,
     "wav2vec2": Wav2Vec2Transcriber,
     "whisper": WhisperTranscriber,
     "openai": OpenAITranscriber,
@@ -125,7 +152,9 @@ class VoiceInput:
         if _is_silent(audio):
             return None
         cfg = settings.current
-        provider = cfg.stt_provider if cfg.stt_provider in _TRANSCRIBERS else "wav2vec2"
+        provider = cfg.stt_provider
+        if provider not in _TRANSCRIBERS:
+            provider = "wav2vec2"
         try:
             text = self._transcriber(provider).transcribe(audio, cfg.stt_language).strip()
             logger.info("STT (%s): '%s'", provider, text)
@@ -136,6 +165,15 @@ class VoiceInput:
 
     def listen(self) -> str | None:
         """Микрофоннан аудио жазып, мәтінге аудару."""
+        import time
+
+        from aidos.core.tts import is_speaking, speaking_until
+
+        # Aidos сөйлеп тұрса — аяқталуын күтеміз (жаңғырық сөнуі үшін +0.4 с), өз дауысын жазбау үшін
+        deadline = time.monotonic() + 60
+        while is_speaking(margin=0.4) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        started = time.monotonic()
         logger.info("Тыңдау басталды (%d сек)", _RECORD_SECONDS)
         try:
             audio = sd.rec(
@@ -147,5 +185,9 @@ class VoiceInput:
             sd.wait()
         except Exception as exc:
             logger.error("Микрофон қатесі: %s", exc)
+            return None
+        if speaking_until() > started:
+            # жазу кезінде Aidos сөйлей бастады (еске салғыш т.б.) — жазбада оның өз дауысы бар
+            logger.info("Жазу кезінде TTS ойнады — жазба тасталды")
             return None
         return self.transcribe(audio.flatten())
