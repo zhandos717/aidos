@@ -4,8 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aidos</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Шрифттер жергілікті — офлайн да жұмыс істейді */
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400 500; font-display: swap; src: url(fonts/jetbrains-mono-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400 500; font-display: swap; src: url(fonts/jetbrains-mono-cyrillic.woff2) format("woff2");
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: "Unbounded"; font-weight: 600 700; font-display: swap; src: url(fonts/unbounded-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+</style>
 <style>
   :root {
     --void: #04050A;
@@ -46,7 +53,20 @@
   }
   #bg { position: fixed; inset: 0; z-index: 0; }
 
-  .app { position: relative; z-index: 1; display: grid; grid-template-columns: 264px 1fr; height: 100%; }
+  .app { position: relative; z-index: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden; }
+  .app > .rail { min-height: 0; overflow-y: auto; }
+  /* Тар терезе: сол панель жасырылады, чат пен енгізу жолы толық ені */
+  @media (max-width: 720px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .app > .rail { display: none; }
+    .dock { padding: 6px 12px 10px; }
+    .thread { padding: 0 14px; }
+  }
+  @media (max-height: 520px) {
+    .scroll { padding-top: 24px; }
+    body.chatting #orb, body.chatting .rings { opacity: .25; }
+    .hint { display: none; }
+  }
 
   /* ── Rail ─────────────────────────────────────────── */
   .rail {
@@ -87,7 +107,7 @@
   .ghost:hover { color: var(--text); border-color: var(--edge-hi); }
 
   /* ── Main ─────────────────────────────────────────── */
-  main { position: relative; display: grid; grid-template-rows: 64px 1fr auto; min-width: 0; }
+  main { position: relative; display: grid; grid-template-rows: 64px minmax(0, 1fr) auto; min-width: 0; height: 100%; min-height: 0; overflow: hidden; }
   header { display: flex; align-items: center; gap: 14px; padding: 0 28px; }
   header h1 { font: 600 15px var(--body); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip {
@@ -131,7 +151,7 @@
   .suggest button:hover { border-color: rgba(60,230,255,.45); background: rgba(34,44,80,.9); }
 
   /* ── Messages ─────────────────────────────────────── */
-  .scroll { overflow-y: auto; padding: 120px 0 24px; opacity: 0; transition: opacity .5s .2s; mask-image: linear-gradient(transparent 0, #000 140px); }
+  .scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; z-index: 1; padding: 120px 0 24px; opacity: 0; transition: opacity .5s .2s; mask-image: linear-gradient(transparent 0, #000 140px); }
   body.chatting .scroll { opacity: 1; }
   .thread { max-width: 760px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 22px; }
   .msg { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; user-select: text; }
@@ -236,7 +256,141 @@
   .drawer footer { display: flex; align-items: center; gap: 10px; padding: 14px 22px 18px; border-top: 1px solid var(--edge); }
   .drawer footer .msg-line { flex: 1; font-size: 12px; color: var(--dim); }
   .drawer footer .msg-line.err { color: #FF8A8A; }
+  .drawer { width: 460px; max-width: calc(100vw - 24px); }
+  .tabs { display: flex; gap: 4px; padding: 0 18px 10px; border-bottom: 1px solid var(--edge); }
+  .tabs button { flex: 1; border: 0; background: transparent; color: var(--dim); font: 500 13px var(--body); padding: 8px 4px; border-radius: 10px; cursor: pointer; }
+  .tabs button:hover { color: var(--text); background: rgba(140,170,255,.06); }
+  .tabs button[aria-selected="true"] { color: var(--text); background: rgba(140,170,255,.12); }
+  .pane { display: flex; flex-direction: column; gap: 22px; padding-top: 14px; }
+  .pane[hidden] { display: none; }
+  .field.top { align-items: start; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; }
+  .field input[type="password"], textarea {
+    width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--edge);
+    background: rgba(140,170,255,.06); color: var(--text); font: 400 13px var(--body); outline: none; resize: vertical;
+  }
+  .field input[type="password"] { height: 38px; }
+  .note { color: var(--faint); font: 400 12px var(--body); line-height: 1.45; margin-top: 4px; }
+  .key-set { color: #7BE0A8; font-size: 11px; margin-left: 4px; }
   .primary { border: 0; border-radius: 12px; padding: 10px 18px; font: 600 13px var(--body); cursor: pointer; color: #06101A; background: linear-gradient(135deg, var(--plasma), var(--ion)); }
+
+  /* ══ HUD layer ═══════════════════════════════════════ */
+  :root { --hud: rgba(60, 230, 255, .32); --hud-dim: rgba(60, 230, 255, .12); }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      linear-gradient(rgba(60,230,255,.035) 1px, transparent 1px) 0 0 / 44px 44px,
+      linear-gradient(90deg, rgba(60,230,255,.035) 1px, transparent 1px) 0 0 / 44px 44px;
+    mask-image: radial-gradient(ellipse at 60% 40%, #000 10%, transparent 75%);
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: 4; pointer-events: none;
+    background: radial-gradient(ellipse at 60% 45%, transparent 55%, rgba(0,0,0,.6)),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0 1px, transparent 1px 3px);
+  }
+  .hud-label { font: 600 10px var(--body); letter-spacing: .22em; text-transform: uppercase; color: var(--plasma); opacity: .8; }
+
+  /* Corner brackets */
+  .brk { position: relative; }
+  .brk::before, .brk::after {
+    content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none;
+    border: 1.5px solid var(--state); transition: border-color .4s;
+    filter: drop-shadow(0 0 4px var(--state));
+  }
+  .brk::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+  .brk::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+
+  .rail { background: linear-gradient(180deg, rgba(6,14,26,.92), rgba(4,8,16,.94)); border-right: 1px solid var(--hud-dim); }
+  .rail::after { content: ""; position: absolute; top: 0; right: -1px; width: 1px; height: 120px; background: linear-gradient(var(--plasma), transparent); box-shadow: 0 0 10px var(--plasma); }
+  .brand b { color: var(--plasma); text-shadow: 0 0 14px rgba(60,230,255,.6); }
+  .brand small { display: block; margin-top: 5px; font: 400 9px var(--mono); letter-spacing: .25em; color: var(--faint); }
+  .new { border-radius: 4px; background: rgba(60,230,255,.07); border-color: var(--hud); clip-path: polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px); }
+  .new:hover { background: rgba(60,230,255,.16); }
+  .history button { border-radius: 4px; padding-left: 14px; }
+  .history button.active { background: rgba(60,230,255,.1); }
+  .history button.active::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; background: var(--plasma); box-shadow: 0 0 8px var(--plasma); }
+  .ghost { border-radius: 4px; }
+
+  .clockw { margin: 4px 0 6px; padding: 14px 14px 12px; border: 1px solid var(--hud-dim); background: rgba(60,230,255,.03); }
+  .clockw .t { font: 500 34px/1 var(--mono); color: var(--text); letter-spacing: .02em; text-shadow: 0 0 18px rgba(60,230,255,.45); }
+  .clockw .t span { font-size: 15px; color: var(--plasma); margin-left: 3px; }
+  .clockw .d { margin-top: 8px; font: 400 12px var(--body); color: var(--dim); letter-spacing: .08em; }
+  .clockw .row { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--hud-dim); font: 400 10px var(--mono); color: var(--faint); letter-spacing: .12em; }
+  .clockw .row b { color: #45F0A6; font-weight: 500; }
+
+  .wx { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--hud-dim); }
+  .wx .wt { font: 500 26px/1 var(--mono); color: var(--plasma); text-shadow: 0 0 14px rgba(60,230,255,.5); }
+  .wx .wd { display: flex; flex-direction: column; min-width: 0; font: 400 11px/1.45 var(--body); color: var(--faint); letter-spacing: .06em; }
+  .wx .wd b { color: var(--text); font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+  .wx .wd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysw { padding: 12px 14px; border: 1px solid var(--hud-dim); background: rgba(60,230,255,.03); display: flex; flex-direction: column; gap: 7px; margin-bottom: 6px; }
+  .sysw .m { display: grid; grid-template-columns: 40px 1fr; row-gap: 3px; font: 400 10px var(--mono); letter-spacing: .12em; color: var(--faint); }
+  .sysw .m b { text-align: right; color: var(--text); font-weight: 500; }
+  .sysw .m i { grid-column: 1 / -1; height: 4px; background: var(--hud-dim); overflow: hidden; }
+  .sysw .m u { display: block; height: 100%; width: 0; background: var(--plasma); box-shadow: 0 0 8px var(--plasma); transition: width .8s, background .4s; }
+  .sysw .m u.hot { background: var(--solar); box-shadow: 0 0 8px var(--solar); }
+  .sysw canvas { width: 100%; height: 28px; }
+  .sysw .row { display: flex; gap: 8px; font: 400 10px var(--mono); color: var(--faint); letter-spacing: .12em; }
+  .sysw .row b { color: #45F0A6; font-weight: 500; flex: 1; }
+  @media (max-height: 760px) { .sysw canvas { display: none; } }
+
+  header { border-bottom: 1px solid var(--hud-dim); }
+  header h1 { font: 600 12px var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .chip { border-radius: 3px; font: 600 11px var(--body); letter-spacing: .16em; text-transform: uppercase; background: rgba(4,10,20,.8); }
+  .chip .dot { box-shadow: 0 0 8px var(--state); }
+
+  /* Reactor rings around the orb */
+  .rings {
+    position: absolute; left: 50%; top: calc(64px + 2vh); width: var(--orb); height: var(--orb);
+    transform: translateX(-50%); pointer-events: none; z-index: 0; color: var(--state);
+    transition: top .9s cubic-bezier(.2,.8,.2,1), width .9s cubic-bezier(.2,.8,.2,1), height .9s cubic-bezier(.2,.8,.2,1), color .6s, opacity .6s;
+  }
+  body.chatting .rings { top: 6px; width: 140px; height: 140px; opacity: .7; }
+  .rings svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px currentColor); }
+  .rings g { transform-origin: 200px 200px; }
+  .rings .a { animation: rot 40s linear infinite; }
+  .rings .b { animation: rot 18s linear infinite reverse; }
+  .rings .c { animation: rot 9s linear infinite; }
+  body[data-state="thinking"] .rings .c { animation-duration: 1.6s; }
+  body[data-state="thinking"] .rings .b { animation-duration: 5s; }
+  body[data-state="listening"] .rings .a { animation-duration: 8s; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .readout { position: absolute; font: 400 10px var(--mono); letter-spacing: .18em; color: var(--faint); white-space: nowrap; transition: opacity .4s; }
+  .readout b { color: var(--plasma); font-weight: 500; }
+  body.chatting .readout { opacity: 0; }
+
+  .welcome h2 { font: 600 clamp(22px, 3.4vh, 30px)/1.2 var(--display); letter-spacing: .01em; }
+  .welcome h2::before { content: "// AIDOS ONLINE"; display: block; margin-bottom: 10px; font: 500 10px var(--mono); letter-spacing: .35em; color: var(--plasma); }
+  .suggest button {
+    border-radius: 3px; text-align: left; padding: 11px 14px 11px 30px; position: relative;
+    background: rgba(6,14,26,.8); border-color: var(--hud-dim);
+    clip-path: polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);
+  }
+  .suggest button::before { content: "›"; position: absolute; left: 13px; color: var(--plasma); font-family: var(--mono); }
+  .suggest button:hover { background: rgba(60,230,255,.1); border-color: var(--hud); }
+
+  .msg.user { background: rgba(60,230,255,.06); border-color: var(--hud); border-radius: 3px; clip-path: polygon(10px 0,100% 0,100% 100%,0 100%,0 10px); }
+  .msg.ai { position: relative; padding-left: 18px; border-left: 1px solid var(--hud); }
+  .msg.ai::before { content: "AIDOS"; display: block; margin-bottom: 4px; font: 500 10px var(--mono); letter-spacing: .3em; color: var(--plasma); }
+  .msg.ai::after { content: ""; position: absolute; left: -1px; top: 0; width: 1px; height: 22px; background: var(--plasma); box-shadow: 0 0 8px var(--plasma); }
+  .msg.ai.live::after { position: static; box-shadow: none; }
+  .thinking { font: 600 12px var(--body); letter-spacing: .2em; text-transform: uppercase; }
+
+  .composer { border-radius: 4px; background: rgba(4,10,20,.94); border-color: var(--hud); clip-path: polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px); }
+  .composer::before { border-radius: 0; }
+  .composer:focus-within { box-shadow: 0 0 0 1px var(--plasma), 0 0 30px rgba(60,230,255,.15); }
+  .composer input { font-size: 15px; }
+  .round { border-radius: 4px; }
+  .send { background: var(--plasma); box-shadow: 0 0 16px rgba(60,230,255,.5); }
+  .send:hover { background: #7CF0FF; }
+  .hint { font-size: 12px; }
+
+  .drawer { border-radius: 4px; background: linear-gradient(180deg, rgba(6,14,28,.97), rgba(3,7,16,.98)); border-color: var(--hud); }
+  .drawer header h2 { font: 600 13px var(--body); letter-spacing: .25em; text-transform: uppercase; color: var(--plasma); }
+  .group h3 { font: 600 11px var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  select, .field input[type="text"] { border-radius: 3px; }
+  .primary { border-radius: 3px; background: var(--plasma); }
 
   ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-thumb { background: rgba(140,170,255,.12); border-radius: 4px; }
@@ -252,7 +406,25 @@
 
 <div class="app">
   <aside class="rail">
-    <div class="brand"><canvas id="mini" width="60" height="60"></canvas><b>AIDOS</b></div>
+    <div class="brand"><canvas id="mini" width="60" height="60"></canvas><div><b>AIDOS</b><small>VOICE AGENT · KZ</small></div></div>
+    <div class="clockw brk">
+      <div class="t" id="clk">00:00<span>00</span></div>
+      <div class="d" id="clkDate">—</div>
+      <div class="row"><span>SESSION</span><b id="uptime">00:00:00</b></div>
+      <div class="wx" id="wx" hidden>
+        <div class="wt" id="wxTemp">—</div>
+        <div class="wd"><b id="wxCity">—</b><span id="wxDesc"></span><span id="wxMore"></span></div>
+      </div>
+    </div>
+    <div class="sysw brk" id="sysw" hidden>
+      <div class="hud-label">Жүйе</div>
+      <div class="m"><span>CPU</span><b id="mCpu">—</b><i><u id="bCpu"></u></i></div>
+      <div class="m"><span>RAM</span><b id="mRam">—</b><i><u id="bRam"></u></i></div>
+      <div class="m"><span>DISK</span><b id="mDisk">—</b><i><u id="bDisk"></u></i></div>
+      <div class="m" id="gpuRow" hidden><span>GPU</span><b id="mGpu">—</b><i><u id="bGpu"></u></i></div>
+      <canvas id="cpuSpark" height="56"></canvas>
+      <div class="row"><span>PC UP</span><b id="pcUp">—</b><span id="bat"></span></div>
+    </div>
     <button class="new" id="newChat"><span>+</span> Жаңа әңгіме</button>
     <h2 class="rail-h">Тарих</h2>
     <nav class="history" id="history"></nav>
@@ -267,8 +439,21 @@
       <h1 id="title">Жаңа әңгіме</h1>
       <span class="chip"><span class="dot"></span><span id="stateText" aria-live="polite">Дайын</span></span>
       <button class="chip btn" id="ttsToggle"><span class="dot"></span><span>Дауыс</span></button>
+      <button class="chip btn" id="langToggle" data-noi18n title="Интерфейс тілі / Язык интерфейса">ҚАЗ</button>
     </header>
 
+    <div class="rings" aria-hidden="true">
+      <svg viewBox="0 0 400 400" fill="none" stroke="currentColor">
+        <g class="a"><circle cx="200" cy="200" r="196" stroke-opacity=".25" stroke-dasharray="1 7"/>
+          <circle cx="200" cy="200" r="186" stroke-width="1.5" stroke-opacity=".7" stroke-dasharray="150 40 30 40 90 60"/></g>
+        <g class="b"><circle cx="200" cy="200" r="172" stroke-width="7" stroke-opacity=".22" stroke-dasharray="3 6"/></g>
+        <g class="c"><circle cx="200" cy="200" r="160" stroke-width="2.5" stroke-dasharray="110 895"/>
+          <circle cx="200" cy="200" r="160" stroke-opacity=".18"/></g>
+        <g class="a" id="ticks" stroke-opacity=".5"></g>
+      </svg>
+      <span class="readout" style="left:-34%;top:30%">CPU <b id="roCpu">—</b><br>RAM <b id="roRam">—</b></span>
+      <span class="readout" style="right:-34%;top:58%;text-align:right">↓ <b id="roDown">—</b><br>↑ <b id="roUp">—</b></span>
+    </div>
     <canvas id="orb"></canvas>
 
     <section class="welcome">
@@ -280,7 +465,7 @@
     <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
 
     <div class="dock">
-      <form class="composer" id="composer" autocomplete="off">
+      <form class="composer brk" id="composer" autocomplete="off">
         <input id="input" placeholder="Сұрағыңызды жазыңыз…" aria-label="Хабарлама">
         <button type="button" class="round mic" id="mic" aria-label="Микрофон">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -297,28 +482,88 @@
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Баптаулар" inert>
   <header><h2>Баптаулар</h2><button class="ghost" id="closeSettings">Жабу</button></header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="ai" aria-selected="true">AI</button>
+    <button role="tab" data-tab="voice">Дауыс</button>
+    <button role="tab" data-tab="stt">Тану</button>
+    <button role="tab" data-tab="tg">Telegram</button>
+    <button role="tab" data-tab="hermes">Hermes</button>
+    <button role="tab" data-tab="sys">Жүйе</button>
+  </nav>
   <div class="body">
-    <div class="group">
-      <h3>Модель <small>LLM</small></h3>
-      <div class="field"><label for="s-llm">Провайдер</label><select id="s-llm"></select></div>
-      <div class="field"><label for="s-model">Модель</label><input type="text" id="s-model" list="models"><datalist id="models"></datalist></div>
-      <div class="field"><label for="s-tokens">Жауап ұзындығы</label>
-        <select id="s-tokens"><option value="150">Өте қысқа</option><option value="300">Қысқа</option><option value="600">Орташа</option><option value="1500">Ұзын</option></select></div>
-      <label class="switch"><input type="checkbox" id="s-fast"> Жылдам жауап — бір LLM сұранысы</label>
-    </div>
-    <div class="group">
-      <h3>Сөзді тану <small>STT</small></h3>
-      <div class="field"><label for="s-stt">Провайдер</label><select id="s-stt"></select></div>
-      <div class="field"><label for="s-sttlang">Тіл</label><select id="s-sttlang"></select></div>
-    </div>
-    <div class="group">
-      <h3>Дауыс <small>TTS</small></h3>
-      <div class="field"><label for="s-tts">Провайдер</label><select id="s-tts"></select></div>
-      <div class="field"><label for="s-voice">Қазақша</label><select id="s-voice"></select></div>
-      <div class="field"><label for="s-voiceru">Орысша</label><select id="s-voiceru"></select></div>
-      <div class="field"><label for="s-effect">Эффект</label><select id="s-effect"></select></div>
+    <section class="pane" data-pane="ai">
+      <div class="group">
+        <h3>Модель <small>LLM</small></h3>
+        <div class="field"><label for="s-llm">Провайдер</label><select id="s-llm"></select></div>
+        <div class="field"><label for="s-model">Модель</label><input type="text" id="s-model" list="models"><datalist id="models"></datalist></div>
+        <div class="field"><label for="s-tokens">Жауап ұзындығы</label>
+          <select id="s-tokens"><option value="150">Өте қысқа</option><option value="300">Қысқа</option><option value="600">Орташа</option><option value="1500">Ұзын</option></select></div>
+        <label class="switch"><input type="checkbox" id="s-fast"> Жылдам жауап — бір LLM сұранысы</label>
+      </div>
+      <div class="group">
+        <h3>API кілттері <small>.env файлында сақталады</small></h3>
+        <div id="keys"></div>
+        <p class="note">Жаңа кілтті қойып, «Сақтау» басыңыз. Өшіру үшін «-» жазыңыз.</p>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="voice" hidden>
+      <div class="group">
+        <h3>Дауыс <small>TTS</small></h3>
+        <div class="field"><label for="s-tts">Қозғалтқыш</label><select id="s-tts"></select></div>
+        <div class="field"><label for="s-effect">Эффект</label><select id="s-effect"></select></div>
+      </div>
+      <div class="group" id="omniGroup">
+        <h3>Клондалған дауыс <small>OmniVoice</small></h3>
+        <div class="field"><label for="s-ref">Үлгі жазба</label>
+          <div class="row"><input type="text" id="s-ref" placeholder="3–10 с, таза .wav"><button class="ghost" id="pickRef" type="button">Таңдау</button></div></div>
+        <div class="field top"><label for="s-reftext">Үлгі мәтіні</label><textarea id="s-reftext" rows="3" placeholder="Бос болса — автоматты танылады"></textarea></div>
+        <div class="field"><label for="s-steps">Сапа</label>
+          <select id="s-steps"><option value="8">Жылдам (8)</option><option value="16">Қалыпты (16)</option><option value="32">Жоғары (32)</option></select></div>
+      </div>
+      <div class="group" id="edgeGroup">
+        <h3>edge-tts дауыстары <small>Piper/edge</small></h3>
+        <div class="field"><label for="s-voice">Қазақша</label><select id="s-voice"></select></div>
+        <div class="field"><label for="s-voiceru">Орысша</label><select id="s-voiceru"></select></div>
+      </div>
       <button class="ghost" id="preview" type="button">Тыңдап көру</button>
-    </div>
+    </section>
+
+    <section class="pane" data-pane="stt" hidden>
+      <div class="group">
+        <h3>Сөзді тану <small>STT</small></h3>
+        <div class="field"><label for="s-stt">Қозғалтқыш</label><select id="s-stt"></select></div>
+        <div class="field"><label for="s-sttlang">Тіл</label><select id="s-sttlang"></select></div>
+        <p class="note">GigaAM тілді өзі анықтайды — «Тіл» тек Whisper/wav2vec2 үшін.</p>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="tg" hidden>
+      <div class="group">
+        <h3>Telegram бот</h3>
+        <label class="switch"><input type="checkbox" id="s-tg"> Ботты Aidos-пен бірге іске қосу</label>
+        <div class="field"><label for="s-tgallowed">Рұқсат ID</label><input type="text" id="s-tgallowed" placeholder="123456789, 987654321"></div>
+        <p class="note">Токен — «AI» қойындысындағы кілттерде. ID-ні @userinfobot береді. Бос болса, ботқа кез келген адам жаза алады.</p>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="hermes" hidden>
+      <div class="group">
+        <h3>Hermes Agent <small>күрделі тапсырмалар</small></h3>
+        <label class="switch"><input type="checkbox" id="s-hermes"> Күрделі тапсырмаларды Hermes-ке беру</label>
+        <div class="field"><label for="s-hermesurl">Мекенжай</label><input type="text" id="s-hermesurl" placeholder="http://127.0.0.1:8642"></div>
+        <p class="note">Кілт — «AI» қойындысында (Hermes API_SERVER_KEY). Hermes-те: <code>hermes config set API_SERVER_ENABLED true</code>, сосын <code>hermes gateway start</code>. Күйі: <span id="hermesState">—</span></p>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="sys" hidden>
+      <div class="group">
+        <h3>Жүйе</h3>
+        <label class="switch"><input type="checkbox" id="s-tray"> Жабқанда трейге кету</label>
+        <label class="switch"><input type="checkbox" id="s-autostart"> Windows-пен бірге іске қосу (трейде)</label>
+        <div class="field"><label for="s-city">Әдепкі қала</label><input type="text" id="s-city" placeholder="Авто — IP бойынша"></div>
+      </div>
+    </section>
   </div>
   <footer><span class="msg-line" id="settingsMsg"></span><button class="ghost" id="cancelSettings">Болдырмау</button><button class="primary" id="saveSettings">Сақтау</button></footer>
 </aside>
@@ -328,6 +573,65 @@ const $ = (id) => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const STATE_TEXT = { idle: "Дайын", listening: "Тыңдап тұрмын", thinking: "Ойланып жатырмын", speaking: "Сөйлеп тұрмын" };
 const SUGGEST = ["Бүгін ауа райы қандай?", "Көңілді музыка қос", "10 минуттан кейін еске сал", "Расскажи что-нибудь интересное"];
+
+/* ── HUD: ticks, clock, uptime ───────────────────────── */
+(() => {
+  let s = "";
+  for (let i = 0; i < 90; i++) {
+    const a = i * 4 * Math.PI / 180, r = 148, l = i % 5 ? 4 : 10;
+    s += `<line x1="${200 + Math.cos(a) * r}" y1="${200 + Math.sin(a) * r}" x2="${200 + Math.cos(a) * (r - l)}" y2="${200 + Math.sin(a) * (r - l)}"/>`;
+  }
+  $("ticks").innerHTML = s;
+  const pad = (n) => String(n).padStart(2, "0"), t0 = Date.now();
+  const tick = () => {
+    const d = new Date(), up = (Date.now() - t0) / 1000 | 0;
+    $("clk").innerHTML = `${pad(d.getHours())}:${pad(d.getMinutes())}<span>${pad(d.getSeconds())}</span>`;
+    const KK_MON = ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"];
+    const KK_DAY = ["жексенбі", "дүйсенбі", "сейсенбі", "сәрсенбі", "бейсенбі", "жұма", "сенбі"];
+    $("clkDate").textContent = `${d.getDate()} ${KK_MON[d.getMonth()]}, ${KK_DAY[d.getDay()]}`;
+    $("uptime").textContent = `${pad(up / 3600 | 0)}:${pad(up / 60 % 60 | 0)}:${pad(up % 60)}`;
+  };
+  tick(); setInterval(tick, 1000);
+})();
+
+/* ── PC metrics (Python: api.metrics) ───────────────────── */
+const cpuHist = [];
+function rate(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : (b / 1024 | 0) + " KB/s"; }
+function bar(id, v) { const u = $(id); u.style.width = Math.min(100, v) + "%"; u.classList.toggle("hot", v >= 85); }
+function renderMetrics(m) {
+  $("sysw").hidden = false;
+  $("mCpu").textContent = Math.round(m.cpu) + "%"; bar("bCpu", m.cpu);
+  $("mRam").textContent = `${m.ramUsed}/${m.ramTotal} GB`; bar("bRam", m.ram);
+  $("mDisk").textContent = Math.round(m.disk) + "%"; bar("bDisk", m.disk);
+  $("gpuRow").hidden = !m.gpu;
+  if (m.gpu) { $("mGpu").textContent = `${Math.round(m.gpu.util)}% · ${Math.round(m.gpu.temp)}°C`; bar("bGpu", m.gpu.util); }
+  $("roCpu").textContent = Math.round(m.cpu) + "%"; $("roRam").textContent = Math.round(m.ram) + "%";
+  $("roDown").textContent = rate(m.down); $("roUp").textContent = rate(m.up);
+  const s = Date.now() / 1000 - m.boot;
+  $("pcUp").textContent = `${s / 86400 | 0}d ${s / 3600 % 24 | 0}h ${s / 60 % 60 | 0}m`;
+  $("bat").textContent = m.battery != null ? `⚡${m.battery}%` : "";
+  cpuHist.push(m.cpu); if (cpuHist.length > 40) cpuHist.shift();
+  const c = $("cpuSpark"), g = c.getContext("2d"), w = c.width = c.clientWidth * 2, h = c.height;
+  g.clearRect(0, 0, w, h); g.beginPath();
+  cpuHist.forEach((v, i) => g[i ? "lineTo" : "moveTo"](i * w / 39, h - 2 - v / 100 * (h - 4)));
+  g.strokeStyle = "#3CE6FF"; g.lineWidth = 2; g.stroke();
+  g.lineTo((cpuHist.length - 1) * w / 39, h); g.lineTo(0, h); g.fillStyle = "rgba(60,230,255,.12)"; g.fill();
+}
+function renderWeather(w) {
+  if (!w) return;
+  $("wx").hidden = false;
+  $("wxTemp").textContent = (w.temp > 0 ? "+" : "") + w.temp + "°";
+  $("wxCity").textContent = w.city; $("wxDesc").textContent = w.desc;
+  $("wxMore").textContent = `сезіну ${w.feels}° · ${w.wind} км/с · ${w.humidity}%`;
+}
+async function pollWeather() {
+  if (api && api.weather) { try { renderWeather(await api.weather()); } catch (e) {} }
+  setTimeout(pollWeather, 10 * 60 * 1000);
+}
+async function pollMetrics() {
+  if (api && api.metrics && !document.hidden) { try { renderMetrics(await api.metrics()); } catch (e) {} }
+  setTimeout(pollMetrics, 2000);
+}
 
 /* ── Background constellation ─────────────────────────── */
 (() => {
@@ -557,8 +861,37 @@ function loadSettings(s) {
   fill($("s-voice"), Object.entries(opts.voices), s.tts_voice);
   fill($("s-voiceru"), Object.entries(opts.voices).filter(([k]) => !k.startsWith("kk-")), s.tts_voice_ru);
   fill($("s-effect"), Object.entries(opts.effects), s.tts_effect);
+  $("s-ref").value = s.omni_ref_audio || ""; $("s-reftext").value = s.omni_ref_text || "";
+  $("s-steps").value = String(s.omni_steps || 16);
+  $("s-tg").checked = !!s.telegram_enabled; $("s-tgallowed").value = s.telegram_allowed || "";
+  $("s-tray").checked = s.close_to_tray !== false; $("s-autostart").checked = !!opts.autostart;
+  $("s-city").value = s.default_city || "";
+  $("s-hermes").checked = !!s.hermes_enabled; $("s-hermesurl").value = s.hermes_url || "";
+  $("hermesState").textContent = opts.hermesOnline ? "қосулы ✓" : "қол жетімсіз";
+  $("keys").innerHTML = "";
+  for (const { key, title } of opts.secrets) {
+    const cur = opts.secretValues[key] || "";
+    const f = document.createElement("div"); f.className = "field";
+    f.innerHTML = `<label for="k-${key}">${title}${cur ? '<span class="key-set">●</span>' : ""}</label>` +
+      `<input type="password" id="k-${key}" data-key="${key}" autocomplete="off" placeholder="${cur || "орнатылмаған"}">`;
+    $("keys").appendChild(f);
+  }
+  syncVoiceGroups();
 }
-const ttsValues = () => ({ tts_provider: $("s-tts").value, tts_voice: $("s-voice").value, tts_voice_ru: $("s-voiceru").value, tts_effect: $("s-effect").value });
+function syncVoiceGroups() {
+  const omni = $("s-tts").value === "omnivoice";
+  $("omniGroup").hidden = !omni; $("edgeGroup").hidden = omni;
+}
+const ttsValues = () => ({
+  tts_provider: $("s-tts").value, tts_voice: $("s-voice").value, tts_voice_ru: $("s-voiceru").value, tts_effect: $("s-effect").value,
+  omni_ref_audio: $("s-ref").value.trim(), omni_ref_text: $("s-reftext").value.trim(), omni_steps: Number($("s-steps").value),
+});
+const secretValues = () => Object.fromEntries([...document.querySelectorAll("#keys input")].filter(i => i.value.trim()).map(i => [i.dataset.key, i.value.trim()]));
+function showTab(name) {
+  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
+  for (const p of document.querySelectorAll(".pane")) p.hidden = p.dataset.pane !== name;
+}
+for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => showTab(b.dataset.tab);
 const toggleSettings = (open) => {
   document.body.classList.toggle("settings-open", open);
   document.querySelector(".app").inert = open;
@@ -589,17 +922,145 @@ $("openSettings").onclick = () => toggleSettings(true);
 $("closeSettings").onclick = $("cancelSettings").onclick = $("scrim").onclick = () => toggleSettings(false);
 $("s-llm").onchange = () => syncModels($("s-llm").value, "");
 $("preview").onclick = () => api.preview_voice(ttsValues());
+$("s-tts").onchange = syncVoiceGroups;
+$("pickRef").onclick = async () => { const p = await api.pick_voice_file(); if (p) $("s-ref").value = p; };
 $("saveSettings").onclick = async () => {
+  const m = $("settingsMsg"); m.className = "msg-line"; m.textContent = "Сақталуда…";
   const r = await api.save_settings({
     llm_provider: $("s-llm").value, llm_model: $("s-model").value,
     max_tokens: Number($("s-tokens").value), fast_mode: $("s-fast").checked,
     stt_provider: $("s-stt").value, stt_language: $("s-sttlang").value, ...ttsValues(),
+    telegram_enabled: $("s-tg").checked, telegram_allowed: $("s-tgallowed").value.trim(),
+    hermes_enabled: $("s-hermes").checked, hermes_url: $("s-hermesurl").value.trim(),
+    close_to_tray: $("s-tray").checked, autostart: $("s-autostart").checked, default_city: $("s-city").value.trim(),
+    secrets: secretValues(),
   });
-  const m = $("settingsMsg");
-  if (r.ok) { $("model").textContent = r.model; m.className = "msg-line"; m.textContent = "Сақталды"; setTimeout(() => toggleSettings(false), 700); }
+  if (r.ok) {
+    $("model").textContent = r.model; m.textContent = "Сақталды";
+    const d = await api.init(); opts = d.options; loadSettings(d.settings);
+    setTimeout(() => toggleSettings(false), 700);
+  }
   else { m.className = "msg-line err"; m.textContent = r.error; }
 };
 addEventListener("keydown", (e) => { if (e.key === "Escape") toggleSettings(false); });
+
+/* ── Интерфейс тілі (kk ↔ ru) ─────────────────────────────
+   Түпнұсқа мәтін қазақша; ru таңдалса, DOM-дағы мәтін/атрибуттар аударылады,
+   динамикалық мәтіндер MutationObserver арқылы ұсталады. */
+const I18N = (() => {
+  const RU = {
+    "Баптаулар": "Настройки", "Болдырмау": "Отмена", "Жабу": "Закрыть", "Сақтау": "Сохранить",
+    "Сақталды": "Сохранено", "Сақталуда…": "Сохранение…", "Таңдау": "Выбрать", "Тоқтату": "Остановить",
+    "Тыңдап көру": "Прослушать", "Жіберу": "Отправить", "Микрофон": "Микрофон", "Хабарлама": "Сообщение",
+    "Жаңа әңгіме": "Новый чат", "Тарих": "История", "Жүйе": "Система", "Дайын": "Готов", "Дауыс": "Голос",
+    "Ойланып жатырмын": "Думаю", "Ойланып жатырмын…": "Думаю…", "Сөйлеп тұрмын": "Говорю",
+    "Тыңдап тұрмын": "Слушаю", "Танылды — жіберілуде… Түзету үшін жаза бастаңыз": "Распознано — отправляю… Начните печатать, чтобы исправить",
+    "Сәлем! Немен көмектесейін?": "Привет! Чем помочь?",
+    "Жазыңыз немесе микрофонды басып айтыңыз. Қазақша да, орысша да түсінемін.": "Напишите или нажмите на микрофон и скажите. Понимаю и казахский, и русский.",
+    "Сұрағыңызды жазыңыз…": "Напишите вопрос…",
+    "Бүгін ауа райы қандай?": "Какая сегодня погода?", "Расскажи что-нибудь интересное": "Расскажи что-нибудь интересное",
+    "10 минуттан кейін еске сал": "Напомни через 10 минут", "Көңілді музыка қос": "Включи весёлую музыку",
+    "API кілттері": "API-ключи", ".env файлында сақталады": "Хранятся в файле .env",
+    "Жаңа кілтті қойып, «Сақтау» басыңыз. Өшіру үшін «-» жазыңыз.": "Вставьте новый ключ и нажмите «Сохранить». Чтобы удалить, впишите «-».",
+    "Провайдер": "Провайдер", "Модель": "Модель", "Жауап ұзындығы": "Длина ответа",
+    "Өте қысқа": "Очень коротко", "Қысқа": "Коротко", "Орташа": "Средне", "Ұзын": "Длинно",
+    "Жылдам жауап — бір LLM сұранысы": "Быстрый ответ — один запрос к LLM",
+    "Қозғалтқыш": "Движок", "Эффект": "Эффект", "edge-tts дауыстары": "Голоса edge-tts",
+    "Қазақша": "Казахский", "Орысша": "Русский", "Клондалған дауыс": "Клонированный голос",
+    "Үлгі жазба": "Образец записи", "3–10 с, таза .wav": "3–10 с, чистый .wav", "Үлгі мәтіні": "Текст образца",
+    "Бос болса — автоматты танылады": "Если пусто — распознаётся автоматически",
+    "Сапа": "Качество", "Жылдам (8)": "Быстро (8)", "Қалыпты (16)": "Обычно (16)", "Жоғары (32)": "Высокое (32)",
+    "Сөзді тану": "Распознавание речи", "Тану": "Распознавание", "Тіл": "Язык",
+    "GigaAM тілді өзі анықтайды — «Тіл» тек Whisper/wav2vec2 үшін.": "GigaAM сам определяет язык — «Язык» нужен только для Whisper/wav2vec2.",
+    "Telegram бот": "Telegram-бот", "Ботты Aidos-пен бірге іске қосу": "Запускать бота вместе с Aidos",
+    "Рұқсат ID": "Разрешённые ID",
+    "Токен — «AI» қойындысындағы кілттерде. ID-ні @userinfobot береді. Бос болса, ботқа кез келген адам жаза алады.": "Токен — в ключах на вкладке «AI». ID можно узнать у @userinfobot. Если пусто, боту может писать кто угодно.",
+    "Күрделі тапсырмаларды Hermes-ке беру": "Передавать сложные задачи Hermes", "Мекенжай": "Адрес",
+    "Кілт — «AI» қойындысында (Hermes API_SERVER_KEY). Hermes-те:": "Ключ — на вкладке «AI» (Hermes API_SERVER_KEY). В Hermes:",
+    "күрделі тапсырмалар": "сложные задачи", "орнатылмаған": "не установлен", "қол жетімсіз": "недоступен", "қосулы ✓": "включён ✓",
+    "Windows-пен бірге іске қосу (трейде)": "Запускать вместе с Windows (в трее)", "Жабқанда трейге кету": "При закрытии сворачивать в трей",
+    "Әдепкі қала": "Город по умолчанию", "Авто — IP бойынша": "Авто — по IP",
+    "дүйсенбі": "понедельник", "сейсенбі": "вторник", "сәрсенбі": "среда", "бейсенбі": "четверг",
+    "жұма": "пятница", "сенбі": "суббота", "жексенбі": "воскресенье",
+    "қаңтар": "января", "ақпан": "февраля", "наурыз": "марта", "сәуір": "апреля", "мамыр": "мая", "маусым": "июня",
+    "шілде": "июля", "тамыз": "августа", "қыркүйек": "сентября", "қазан": "октября", "қараша": "ноября", "желтоқсан": "декабря",
+  };
+  // Шаблон мәтіндердің бөліктері (мыс. «${title} — кілт жоқ», «сезіну 5° · …»)
+  const PART = [[" — кілт жоқ", " — нет ключа"], ["сезіну ", "ощущается "], [" км/с ", " км/ч "],
+                [", сосын", ", затем"], [". Күйі:", ". Состояние:"]];
+  const DATE_WORDS = new Set(["дүйсенбі", "сейсенбі", "сәрсенбі", "бейсенбі", "жұма", "сенбі", "жексенбі",
+    "қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"]);
+  const ATTRS = ["placeholder", "aria-label", "title"];
+  let lang = "kk";
+  const orig = new WeakMap();   // text node → түпнұсқа
+  const origAttr = new WeakMap(); // element → {attr: түпнұсқа}
+
+  const tr = (s) => {
+    const k = s.trim();
+    if (!k) return s;
+    if (RU[k]) return s.replace(k, RU[k]);
+    let out = s;
+    for (const [a, b] of PART) out = out.split(a).join(b);
+    // күн/ай аттары құрама мәтінде («28 қараша, сенбі»)
+    out = out.replace(/[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]+/g, (w) => (DATE_WORDS.has(w) ? RU[w] : w));
+    return out;
+  };
+  const skip = (el) => el && el.closest && el.closest("[data-noi18n], .thread, script, style, textarea");
+
+  function textNode(n) {
+    if (skip(n.parentElement)) return;
+    if (!orig.has(n) || (n.nodeValue !== orig.get(n).ru)) orig.set(n, { kk: n.nodeValue, ru: null });
+    const o = orig.get(n);
+    const want = lang === "ru" ? tr(o.kk) : o.kk;
+    o.ru = want;
+    if (n.nodeValue !== want) n.nodeValue = want;
+  }
+  function element(el) {
+    if (skip(el)) return;
+    let o = origAttr.get(el);
+    if (!o) { o = {}; origAttr.set(el, o); }
+    for (const a of ATTRS) {
+      if (!el.hasAttribute(a)) continue;
+      const cur = el.getAttribute(a);
+      if (!(a in o) || (cur !== o[a].shown)) o[a] = { kk: cur, shown: null };
+      const want = lang === "ru" ? tr(o[a].kk) : o[a].kk;
+      o[a].shown = want;
+      if (cur !== want) el.setAttribute(a, want);
+    }
+  }
+  function walk(root) {
+    if (root.nodeType === 3) return textNode(root);
+    if (root.nodeType !== 1) return;
+    element(root);
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeType === 3 ? textNode(n) : element(n);
+  }
+  let busy = false;
+  new MutationObserver((muts) => {
+    if (busy) return;
+    busy = true;
+    for (const m of muts) {
+      if (m.type === "characterData") textNode(m.target);
+      else if (m.type === "attributes") element(m.target);
+      else m.addedNodes.forEach(walk);
+    }
+    busy = false;
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+
+  function set(l) {
+    lang = l === "ru" ? "ru" : "kk";
+    document.documentElement.lang = lang;
+    busy = true; walk(document.body); busy = false;
+    const b = document.getElementById("langToggle");
+    if (b) b.textContent = lang === "ru" ? "РУС" : "ҚАЗ";
+  }
+  return { set, get: () => lang };
+})();
+$("langToggle").onclick = async () => {
+  const next = I18N.get() === "ru" ? "kk" : "ru";
+  I18N.set(next);
+  try { await api.set_ui_lang(next); } catch (e) {}
+};
 
 window.addEventListener("pywebviewready", async () => {
   api = window.pywebview.api;
@@ -609,6 +1070,8 @@ window.addEventListener("pywebviewready", async () => {
   $("ttsToggle").classList.toggle("off", !d.tts);
   renderHistory(d.sessions, null);
   loadSettings(d.settings);
+  I18N.set(d.settings.ui_lang || "kk");
+  pollMetrics(); pollWeather();
   $("input").focus();
 });
 </script>

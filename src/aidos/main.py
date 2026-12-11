@@ -101,6 +101,37 @@ def _build_router(ai_client, tts_callback) -> IntentRouter:
         handler=lambda query="": memory.search_as_context(query) or "Ештеңе табылмады",
     )
 
+    from aidos.core.pc_status import get_pc_status
+    registry.register(
+        name="pc_status",
+        description="Компьютер күйі: CPU, RAM, диск, GPU, uptime",
+        params={},
+        handler=get_pc_status,
+    )
+
+    def _ask_hermes(task: str = "", level: str = "fast") -> str:
+        from aidos.core import hermes_client
+        from aidos.core.settings import settings as _s
+        if not _s.current.hermes_enabled:
+            return "Hermes өшірулі (Баптаулар → Hermes)."
+        try:
+            return hermes_client.ask(task, level=level)
+        except Exception as exc:
+            return f"Hermes қол жетімсіз: {exc}"
+
+    registry.register(
+        name="ask_hermes",
+        description=("Күрделі көпқадамды тапсырманы Hermes агентіне беру: файлдармен, терминалмен, "
+                     "интернетпен жұмыс, зерттеу, кесте бойынша тапсырмалар, ұзақ жады. "
+                     "Қарапайым сұрақтарға (уақыт, ауа райы, музыка, ДК күйі) ҚОЛДАНБА."),
+        params={
+            "task": "тапсырманың толық сипаттамасы",
+            "level": ("'fast' — бір-екі қадамдық қарапайым тапсырма (іздеу, баға, файл өлшемі); "
+                      "'smart' — көпқадамды, код жазу, зерттеу, бірнеше файлды өзгерту"),
+        },
+        handler=_ask_hermes,
+    )
+
     ai_agent = AIAgent(client=ai_client, memory=memory, registry=registry)
 
     router = IntentRouter(ai_client=ai_client)
@@ -265,6 +296,12 @@ def run_wake_mode(router: IntentRouter, tts) -> None:
 
 
 def main() -> None:
+    if sys.stdout is None or sys.stderr is None:
+        # pythonw (автоіске қосу, консольсіз) — шығысты логқа жазамыз, әйтпесе print/logging құлайды
+        from pathlib import Path
+        log = open(Path.home() / ".aidos" / "aidos.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stdout or log
+        sys.stderr = sys.stderr or log
     parser = argparse.ArgumentParser(description="Aidos — қазақ AI көмекші")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--voice", action="store_true", help="Дауыс режимі (микрофон + TTS)")
@@ -272,6 +309,8 @@ def main() -> None:
     group.add_argument("--ui", action="store_true", help="Графикалық интерфейс (pywebview)")
     group.add_argument("--ui-tk", action="store_true", help="Ескі графикалық интерфейс (customtkinter)")
     group.add_argument("--wake", action="store_true", help="Колонка режимі ('Айдос' триггері + TTS)")
+    group.add_argument("--telegram", action="store_true", help="Telegram бот режимі")
+    parser.add_argument("--tray", action="store_true", help="UI терезесін жасырын (трейде) бастау")
     args = parser.parse_args()
 
     _print_banner()
@@ -279,6 +318,8 @@ def main() -> None:
     # TTS жүктеу
     from aidos.core.tts import TTSEngine
     tts = TTSEngine()
+    from aidos.core import tts_server
+    tts_server.start(tts)  # Hermes және басқа клиенттер үшін OpenAI-үйлесімді TTS
 
     def tts_callback(text: str) -> None:
         console.print(f"[bold cyan]Aidos:[/bold cyan] {text}")
@@ -297,15 +338,18 @@ def main() -> None:
         console.print(f"[yellow]⚠ {ai_client.provider_id} қол жетімсіз. AI жауаптары жұмыс істемейді.[/yellow]")
 
     router = _build_router(ai_client, tts_callback)
-    _mode = ("ui" if args.ui else "ui-tk" if args.ui_tk else "wake" if args.wake else
+    _mode = ("telegram" if args.telegram else "ui" if args.ui else "ui-tk" if args.ui_tk else "wake" if args.wake else
              "voice" if args.voice else "both" if args.both else "text")
     _log.info("Aidos іске қосылды, режим=%s, провайдер=%s, модель=%s",
                _mode, ai_client.provider_id, ai_client.model)
 
     try:
-        if args.ui:
+        if args.telegram:
+            from aidos.telegram_bot import run_telegram_mode
+            run_telegram_mode(router, _normalize_query)
+        elif args.ui:
             from aidos.webui import run_webui
-            run_webui(router=router, tts=tts, ai_client=ai_client)
+            run_webui(router=router, tts=tts, ai_client=ai_client, hidden=args.tray)
         elif args.ui_tk:
             from aidos.ui import run_ui
             run_ui(router=router, tts=tts, ai_client=ai_client)

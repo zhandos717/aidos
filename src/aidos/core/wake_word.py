@@ -29,6 +29,11 @@ _COOLDOWN = 2.0            # триггерден кейінгі үзіліс (�
 _WAKE_WORDS: frozenset[str] = frozenset({"айдос", "aidos", "айдыс", "айдоз"})
 
 
+def _self_speaking() -> bool:
+    from aidos.core.tts import is_speaking
+    return is_speaking(margin=0.4)
+
+
 class WakeWordDetector:
     """Фондық тыңдау + триггер сөзді анықтаушы."""
 
@@ -76,6 +81,9 @@ class WakeWordDetector:
         with sd.InputStream(samplerate=_RATE, channels=1, dtype="int16", blocksize=chunk) as stream:
             while self._running:
                 audio, _ = stream.read(chunk)
+                if _self_speaking():
+                    oww.reset()  # Aidos өзі сөйлеп тұр — өз дауысын триггер деп қабылдамау
+                    continue
                 preds = oww.predict(audio.flatten())
                 for score in preds.values():
                     if score >= _OWW_THRESHOLD:
@@ -99,6 +107,8 @@ class WakeWordDetector:
             while self._running:
                 audio, _ = stream.read(chunk_frames)
                 audio = audio.flatten()
+                if _self_speaking():
+                    continue
 
                 # Үнсіздікті өткізіп жіберу
                 rms = float(np.sqrt(np.mean(audio ** 2)))

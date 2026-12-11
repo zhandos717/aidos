@@ -22,6 +22,22 @@ _EXTRACT_PATTERNS = [
 ]
 
 
+def _ffplay() -> str:
+    """ffplay жолы: PATH-та болмаса — Hermes-пен келген ffmpeg жинағынан."""
+    import os
+    import shutil
+
+    found = shutil.which("ffplay")
+    if found:
+        return found
+    tools = Path(os.getenv("LOCALAPPDATA", "")) / "hermes" / "tools"
+    hits = sorted(tools.glob("ffmpeg-*/bin/ffplay.exe"))
+    return str(hits[-1]) if hits else "ffplay"
+
+
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def _detect_command(query: str) -> str:
     if _STOP_PATTERNS.search(query):
         return "stop"
@@ -108,9 +124,11 @@ class MusicAgent:
         def _play() -> None:
             try:
                 self._proc = subprocess.Popen(
-                    ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", stream_url],
+                    [_ffplay(), "-nodisp", "-autoexit", "-loglevel", "quiet", stream_url],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    stdin=subprocess.DEVNULL,
+                    creationflags=_NO_WINDOW,
                 )
                 logger.info("ffplay стриминг басталды: '%s'", title)
                 try:
@@ -138,9 +156,11 @@ class MusicAgent:
         track = random.choice(playlist)
         try:
             self._proc = subprocess.Popen(
-                ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(track)],
+                [_ffplay(), "-nodisp", "-autoexit", "-loglevel", "quiet", str(track)],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                creationflags=_NO_WINDOW,
             )
             logger.info("Жергілікті ойнатылуда: '%s'", track.name)
             return f"Ойнатылуда: {track.stem}"
@@ -162,17 +182,18 @@ class MusicAgent:
         return "Музыка тоқтатылды."
 
     def _pause(self) -> str:
-        import signal
+        # Windows-та SIGSTOP жоқ — процесті psutil арқылы тоқтатып тұрамыз
+        import psutil
         if self._proc and self._proc.poll() is None:
-            self._proc.send_signal(signal.SIGSTOP)
+            psutil.Process(self._proc.pid).suspend()
             logger.info("Музыка кідіртілді")
             return "Музыка кідіртілді."
         return "Ойнатылып жатқан музыка жоқ."
 
     def _resume(self) -> str:
-        import signal
+        import psutil
         if self._proc and self._proc.poll() is None:
-            self._proc.send_signal(signal.SIGCONT)
+            psutil.Process(self._proc.pid).resume()
             logger.info("Музыка жалғастырылды")
             return "Музыка жалғастырылды."
         return "Кідіртілген музыка жоқ."
